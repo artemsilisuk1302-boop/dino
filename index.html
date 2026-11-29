@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="google-site-verification" content="RMVfKXk52V-7OtZAp4fb0PC9XGYZgA-L" />
+<meta name="description" content="Гра Динозаврик онлайн (Dino Game) — стрибай через кактуси та птеродактилів, вибирай 4 рівні складності та змагайся у світовій онлайн-таблиці рекордів.">
+<title>Гра Динозаврик онлайн — Dino Game</title>
+<style>
+  body { text-align: center; font-family: monospace; background: #f7f7f7; margin-top: 20px; user-select: none; color: #333; }
+  button { padding: 8px 15px; font-weight: bold; cursor: pointer; margin: 3px; border: 2px solid #333; background: #fff; }
+  .act { background: #333; color: #fff; }
+  .red { background: #b71c1c; color: #fff; border-color: #b71c1c; }
+  .wrap { display: flex; justify-content: center; gap: 15px; margin-top: 10px; flex-wrap: wrap; }
+  canvas { background: #fff; border: 2px solid #333; cursor: pointer; max-width: 100%; }
+  .board { width: 240px; background: #fff; border: 2px solid #b71c1c; padding: 10px; text-align: left; display: none; }
+  input { width: 90%; padding: 5px; margin-bottom: 5px; }
+  .seo { max-width: 700px; margin: 20px auto; text-align: left; background: #fff; padding: 15px; border: 1px solid #ccc; font-size: 13px; user-select: text; }
+  .warn { background: #ffebee; border: 1px solid #b71c1c; color: #b71c1c; padding: 10px; font-weight: bold; margin-top: 12px; }
+</style>
+</head>
+<body>
+
+  <div>
+    <button id="m-easy" onclick="setM('easy')">Легко</button>
+    <button id="m-norm" class="act" onclick="setM('norm')">Нормальний</button>
+    <button id="m-hard" onclick="setM('hard')">Важко</button>
+    <button id="m-imp" onclick="setM('imp')">Неможливо</button>
+  </div>
+
+  <div class="wrap">
+    <canvas id="c" width="700" height="220"></canvas>
+    <div class="board" id="brd">
+      <b style="color:#b71c1c">🌍 ОНЛАЙН ТОП</b><hr>
+      <div id="auth">
+        <input id="u" placeholder="Ім'я"><input id="p" type="password" placeholder="Пароль">
+        <button onclick="login()" style="width:98%; background:#b71c1c; color:#fff; border:0">Увійти / Створити</button>
+        <div id="err" style="color:red; font-size:11px"></div>
+      </div>
+      <div id="usr" style="display:none; background:#ffebee; padding:5px; margin-bottom:8px">
+        Гравець: <b id="uname"></b> <button onclick="logout()" style="padding:2px 5px; font-size:11px">Вийти</button>
+      </div>
+      <div id="top">Завантаження...</div>
+    </div>
+  </div>
+  <p><b>Пробіл</b> або <b>Клік</b> — стрибок</p>
+
+  <div class="seo">
+    <h1 style="font-size:18px; margin-top:0;">Гра Динозаврик онлайн (Dino Game)</h1>
+    <p>Класична аркадна гра про бігучого динозавра українською мовою. Перестрибуй через кактуси та змагайся за перше місце!</p>
+    <ul>
+      <li><b>Легко</b> — спокійна швидкість (тільки кактуси).</li>
+      <li><b>Нормальний</b> — стандартний темп (тільки кактуси).</li>
+      <li><b>Важко</b> — висока швидкість і подвійні кактуси.</li>
+      <li><b>Неможливо</b> — екстремальний режим з онлайн-рекордами (після <b>100 очок</b> летять тільки птеродактилі).</li>
+    </ul>
+    <div class="warn">⚠️ УВАГА! Кожні додавання в гру будуть стирати рекорди.</div>
+  </div>
+
+<script>
+var API = "https://script.google.com/macros/s/AKfycbyfrdVmVcshrNBd8R_MNoPPo14yS64i-pquiny3TMOaUIxhte7eUlpzk5n_PkRf12vy/exec";
+var c = document.getElementById("c"), ctx = c.getContext("2d");
+var mode = "norm", spd = 6.5, pts = 0, over = 0, fr = 0, obs = [], topList = [];
+var d = { x: 40, y: 170, dy: 0, j: 0 };
+var user = null, cbId = 0;
+try { user = localStorage.getItem("dino_online_user"); } catch(e) {}
+
+function api(q, cb) {
+  var name = "dino_cb_" + (++cbId);
+  var s = document.createElement("script");
+  window[name] = function(res) {
+    delete window[name];
+    s.remove();
+    cb(null, res);
+  };
+  s.onerror = function() {
+    delete window[name];
+    s.remove();
+    cb(1);
+  };
+  s.src = API + "?" + q + "&cb=" + name + "&t=" + Date.now();
+  document.body.appendChild(s);
+}
+
+function renderTop() {
+  document.getElementById("auth").style.display = user ? "none" : "block";
+  document.getElementById("usr").style.display = user ? "block" : "none";
+  if (user) document.getElementById("uname").innerText = user;
+  var s = topList.slice().sort(function(a, b) { return b.s - a.s; }).slice(0, 10);
+  document.getElementById("top").innerHTML = s.length ? s.map(function(x, i) {
+    return "<div style='border-bottom:1px dashed #ccc;padding:3px 0;" + (x.n == user ? "color:#b71c1c;font-weight:bold" : "") + "'>" + (i+1) + ". " + x.n + ": <b>" + x.s + "</b></div>";
+  }).join("") : "Поки немає рекордів";
+}
+
+function loadTop() {
+  api("act=get", function(e, res) {
+    if (!e && res && res.ok) {
+      topList = [];
+      for (var k in res.scores) topList.push({ n: k, s: Number(res.scores[k]) || 0 });
+      renderTop();
+    }
+  });
+}
+
+function login() {
+  var n = document.getElementById("u").value.trim(), pw = document.getElementById("p").value.trim(), err = document.getElementById("err");
+  if (!n || !pw) return err.innerText = "Заповни всі поля!";
+  err.innerText = "Вхід...";
+  api("act=login&u=" + encodeURIComponent(n) + "&p=" + encodeURIComponent(pw), function(e, res) {
+    if (e) return err.innerText = "Помилка з'єднання!";
+    if (res && res.ok) {
+      user = n;
+      try { localStorage.setItem("dino_online_user", n); } catch(x) {}
+      err.innerText = ""; renderTop(); loadTop();
+    } else err.innerText = (res && res.err) || "Помилка входу!";
+  });
+}
+
+function logout() {
+  user = null;
+  try { localStorage.removeItem("dino_online_user"); } catch(x) {}
+  renderTop();
+}
+
+function saveScore(sc) {
+  if (!user || sc <= 0) return;
+  var ex = topList.find(function(x) { return x.n === user; });
+  if (!ex || sc > ex.s) api("act=save&u=" + encodeURIComponent(user) + "&s=" + sc, loadTop);
+}
+
+function setM(m) {
+  mode = m;
+  ["easy","norm","hard","imp"].forEach(function(x) { document.getElementById("m-"+x).className = x == m ? (m == "imp" ? "red" : "act") : ""; });
+  document.getElementById("brd").style.display = m == "imp" ? "block" : "none";
+  if (m == "imp") loadTop();
+  if (document.activeElement) document.activeElement.blur();
+  d.y = 170; d.dy = 0; d.j = 0; obs = []; pts = 0; over = 0;
+  spd = m == "easy" ? 4.5 : (m == "norm" ? 6.5 : (m == "hard" ? 10 : 17));
+}
+
+function jump() {
+  if (over) return setM(mode);
+  if (!d.j) { d.dy = -12.5; d.j = 1; }
+}
+
+document.onkeydown = function(e) {
+  if (document.activeElement.tagName != "INPUT" && (e.keyCode == 32 || e.keyCode == 38)) { e.preventDefault(); jump(); }
+};
+c.onmousedown = jump;
+
+function loop() {
+  ctx.clearRect(0, 0, 700, 220);
+  ctx.fillStyle = "#333"; ctx.fillRect(0, 214, 700, 2);
+  var sc = Math.floor(pts / 5);
+
+  if (!over) {
+    d.y += d.dy;
+    if (d.y < 170) d.dy += mode == "imp" ? 0.8 : 0.65; else { d.y = 170; d.dy = 0; d.j = 0; }
+
+    var rate = mode == "imp" ? 32 : (mode == "hard" ? 60 : 90);
+    if (fr > 20 && fr % rate == 0 && Math.random() > 0.2) {
+      if (mode == "imp" && sc >= 100) {
+        obs.push({ t: 1, x: 700, y: Math.random() > 0.5 ? 182 : 172, w: 36, h: 20 });
+      } else {
+        var cnt = mode == "imp" ? (Math.random() > 0.4 ? 3 : 2) : (mode == "hard" && Math.random() > 0.5 ? 2 : 1);
+        var ch = Math.random() > 0.5 ? 44 : 30;
+        obs.push({ t: 0, x: 700, y: 214 - ch, w: cnt * 18, h: ch, cnt: cnt });
+      }
+    }
+
+    for (var i = 0; i < obs.length; i++) {
+      var o = obs[i]; o.x -= spd;
+      if (d.x + 28 > o.x + 3 && d.x + 6 < o.x + o.w - 3 && d.y + 42 > o.y + 3 && d.y + 2 < o.y + o.h - 3) {
+        over = 1;
+        if (mode == "imp" && sc > 0 && user) saveScore(sc);
+      }
+    }
+    obs = obs.filter(function(o) { return o.x > -60; });
+    pts++; fr++;
+    if (pts % 300 == 0) spd += mode == "imp" ? 0.8 : 0.4;
+  }
+
+  ctx.fillStyle = mode == "imp" ? "#b71c1c" : "#333";
+  ctx.fillRect(d.x + 16, d.y, 20, 15); ctx.fillRect(d.x + 8, d.y + 15, 18, 18); ctx.fillRect(d.x, d.y + 18, 8, 10);
+  ctx.fillStyle = "#fff"; ctx.fillRect(d.x + 21, d.y + 4, 3, 3);
+  ctx.fillStyle = mode == "imp" ? "#b71c1c" : "#333";
+  ctx.fillRect(d.x + 10, d.y + 33, 5, fr % 10 < 5 ? 11 : 6);
+  ctx.fillRect(d.x + 19, d.y + 33, 5, fr % 10 < 5 ? 6 : 11);
+
+  for (var i = 0; i < obs.length; i++) {
+    var o = obs[i];
+    if (o.t) {
+      ctx.fillStyle = "#880e4f";
+      ctx.fillRect(o.x, o.y + 9, 10, 5); ctx.fillRect(o.x + 8, o.y + 6, 10, 10);
+      ctx.fillRect(o.x + 16, o.y + 8, 16, 8); ctx.fillRect(o.x + 30, o.y + 10, 6, 4);
+      ctx.fillStyle = "#fff"; ctx.fillRect(o.x + 11, o.y + 8, 2, 2);
+      ctx.fillStyle = "#880e4f";
+      ctx.fillRect(o.x + 16, fr % 16 < 8 ? o.y - 4 : o.y + 14, 10, 11);
+    } else {
+      ctx.fillStyle = "#333";
+      for (var j = 0; j < o.cnt; j++) {
+        var ox = o.x + j * 18;
+        ctx.fillRect(ox + 5, 214 - o.h, 7, o.h);
+        ctx.fillRect(ox, 222 - o.h, 5, 10); ctx.fillRect(ox + 12, 219 - o.h, 5, 10);
+      }
+    }
+  }
+
+  ctx.fillStyle = "#333"; ctx.font = "bold 18px monospace";
+  ctx.fillText("Очки: " + sc, 560, 25);
+  if (over) ctx.fillText("ПРОГРАШ! Натисни Пробіл", 210, 110);
+}
+
+renderTop(); loadTop(); setInterval(loadTop, 10000);
+loop(); setInterval(loop, 16);
+</script>
+</body>
+</html>
